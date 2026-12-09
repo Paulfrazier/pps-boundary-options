@@ -16,7 +16,7 @@
 --m-bg:light-dark(#fbfaf7,#14161a);--m-ink:light-dark(#17191c,#e9e7e2);--m-muted:light-dark(#5d6066,#a2a5ab);
 --m-land:light-dark(#f2f0ea,#1c1f24);--m-st:light-dark(#d9d5cc,#33373e);--m-st2:light-dark(#b9b4a8,#4a4f57);--m-rule:light-dark(#e2ded4,#2c3036);
 --m-in:light-dark(#fbe7b3,#4a3d1c);--m-over:light-dark(#f8c08f,#5a3420);--m-far:light-dark(#efd9d3,#3a2b2a);
---m-line:light-dark(#e2571c,#ff8a4c);--m-teal:light-dark(#0b7d78,#3cc7bf);--m-dot:light-dark(#3b3f45,#c9ccd1)}
+--m-line:light-dark(#e2571c,#ff8a4c);--m-teal:light-dark(#0b7d78,#3cc7bf);--m-mid:light-dark(#7a4fc9,#b79cf2);--m-dot:light-dark(#3b3f45,#c9ccd1)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{background:var(--m-bg);color:var(--m-ink);overflow-x:clip}
@@ -48,6 +48,8 @@ th:first-child,td:first-child{text-align:left}
 th{font-weight:600;color:var(--m-muted);white-space:normal;vertical-align:bottom}
 tr.on td{background:light-dark(#fff3e6,#2a221b)}
 td.t{color:var(--m-teal);font-weight:700}
+.mid{color:var(--m-mid);font-weight:700}
+.kmid{display:none}.showmid .kmid{display:flex}
 .scroll{overflow-x:auto}
 .note{color:var(--m-muted);font-size:14px;max-width:80ch}
 .blk{cursor:pointer}
@@ -79,6 +81,7 @@ td.t{color:var(--m-teal);font-weight:700}
 <div class="pick" id="pick"></div>
 <div class="opts">
 <label><input type="checkbox" id="onlyRec" checked> Only kids the Superintendent's recommendation sends to this school</label>
+<label><input type="checkbox" id="showMid"> Also mark kids whose nearest other open school is ½ to 1 mile away (purple)</label>
 <label><input type="checkbox" id="showAll" checked> Also show kids who aren't near the line (faint dots, under 0.85 or over 1.15 mi)</label>
 </div>
 <div class="mwrap">
@@ -89,6 +92,7 @@ td.t{color:var(--m-teal);font-weight:700}
 <div><span class="sw" style="background:var(--m-over)"></span>1–1.15 mi walk (just past)</div>
 <div><svg width="22" height="14"><line x1="0" y1="7" x2="22" y2="7" stroke="var(--m-line)" stroke-width="3"/></svg>1-mile walk line</div>
 <div><svg width="22" height="14"><circle cx="11" cy="7" r="5" fill="var(--m-teal)"/></svg>another open school within ½ mi walk</div>
+<div class="kmid"><svg width="22" height="14"><circle cx="11" cy="7" r="5" fill="var(--m-mid)"/></svg>nearest other open school ½–1 mi walk</div>
 <div><svg width="22" height="14"><circle cx="11" cy="7" r="4" fill="var(--m-dot)"/></svg>kids, no school within ½ mi</div>
 <div><svg width="22" height="14"><path d="M4 2h14v10H4z" fill="none" stroke="var(--m-ink)" stroke-width="1.5" stroke-dasharray="3 2"/></svg>former Sabin</div>
 </div>
@@ -111,7 +115,8 @@ let cur=0, all=false;
 const SLUG=['king','vernon','beverly-cleary','boise-eliot','chief-joseph'];
 const pick=document.getElementById('pick');
 pick.innerHTML=F.map((f,i)=>`<button data-i="${i}">${esc(nm(f))}</button>`).join('')+`<button data-i="all">All five lines</button>`;
-const onlyRec=document.getElementById('onlyRec'), showAll=document.getElementById('showAll');
+const onlyRec=document.getElementById('onlyRec'), showAll=document.getElementById('showAll'), showMid=document.getElementById('showMid');
+const isMid=x=>x>0.5&&x<=1;
 const band=d=>d<=0.85?0:d<=1?1:d<=1.15?2:3;
 const fill=['transparent','var(--m-in)','var(--m-over)','transparent'];
 const fmt=x=>x<0.5&&x>0?'<1':Math.round(x).toLocaleString();
@@ -127,13 +132,14 @@ function draw(){
   let cells='',dots='';
   D.blocks.forEach((b,i)=>{
     if(b.k<0.05) return;
-    let bd,o,hit;
+    let bd,o,hit,mid=false;
     if(all){
       // nearest band among the five lines; teal if in any school's band with another school within 1/2 mi
       let best=9;hit=false;
-      F.forEach((f,j)=>{const x=band(b.d[j]);if(x===1||x===2){best=Math.min(best,x);if(b.o[j][1]<=0.5)hit=true}});
+      F.forEach((f,j)=>{const x=band(b.d[j]);if(x===1||x===2){best=Math.min(best,x);if(b.o[j][1]<=0.5)hit=true;else if(isMid(b.o[j][1]))mid=true}});
       bd=best===9?0:best;
-    } else {bd=band(b.d[cur]);hit=b.o[cur][1]<=0.5&&bd>0}
+    } else {bd=band(b.d[cur]);hit=b.o[cur][1]<=0.5&&bd>0;mid=isMid(b.o[cur][1])&&bd>0}
+    mid=mid&&!hit&&showMid.checked;
     const vis=show(i);
     if(vis&&bd>0) cells+=`<path class="blk" data-i="${i}" d="${b.p}" fill="${fill[bd]}" opacity="${bd===3?0.7:0.95}"/>`;
     else cells+=`<path class="blk" data-i="${i}" d="${b.p}" fill="transparent"/>`;
@@ -141,7 +147,7 @@ function draw(){
     const faint=bd===0||bd===3;
     if(faint&&!showAll.checked) return;
     const r=Math.max(1.6,Math.sqrt(b.k)*2.1);
-    dots+=`<circle cx="${b.c[0]}" cy="${b.c[1]}" r="${r.toFixed(1)}" fill="${hit?'var(--m-teal)':'var(--m-dot)'}" opacity="${faint?0.35:0.9}" pointer-events="none"/>`;
+    dots+=`<circle cx="${b.c[0]}" cy="${b.c[1]}" r="${r.toFixed(1)}" fill="${hit?'var(--m-teal)':mid?'var(--m-mid)':'var(--m-dot)'}" opacity="${faint?0.35:0.9}" pointer-events="none"/>`;
   });
   const lines=(all?F:[F[cur]]).map(f=>`<path d="${D.mile[f]}" fill="none" stroke="var(--m-bg)" stroke-width="6" stroke-linejoin="round"/><path d="${D.mile[f]}" fill="none" stroke="var(--m-line)" stroke-width="3" stroke-linejoin="round"/>`).join('');
   const labs=D.labels.map(([t,x,y,a])=>`<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" font-size="9" text-anchor="middle" dy="3" fill="var(--m-muted)" stroke="var(--m-bg)" stroke-width="3" paint-order="stroke">${esc(t)}</text>`).join('');
@@ -153,33 +159,34 @@ function draw(){
     return shape+`<text x="${x+10}" y="${y+4}" font-size="${isCur?14:11}" font-weight="${foc?700:600}" fill="${col}" stroke="var(--m-bg)" stroke-width="3.5" paint-order="stroke">${esc(nm(n))}${k==='closed'?' (closes)':''}</text>`}).join('');
   svg.innerHTML=st+`<g>${cells}</g><path d="${D.sabin}" fill="none" stroke="var(--m-ink)" stroke-width="1.6" stroke-dasharray="6 4" opacity="0.7"/>`+labs+lines+`<g>${dots}</g>`+sch;
   [...pick.children].forEach(b=>b.setAttribute('aria-pressed',String(all?b.dataset.i==='all':b.dataset.i==String(cur))));
+  document.body.classList.toggle('showmid',showMid.checked);
   summary(); table();
   document.getElementById('pnote').textContent=all?'All five one-mile walk lines':nm(F[cur])+(onlyRec.checked?': kids the Superintendent\u2019s recommendation sends there':': all kids near the line');
 }
 function stats(j,rec){
-  let s={in:0,over:0,inT:0,overT:0,far:0,farT:0,who:{}};
-  D.blocks.forEach(b=>{ if(rec&&b.a!==F[j])return; const d=b.d[j],t=b.o[j][1]<=0.5,k=b.k;
-    if(d>0.85&&d<=1){s.in+=k;if(t)s.inT+=k}else if(d>1&&d<=1.15){s.over+=k;if(t)s.overT+=k}else if(d>1.15){s.far+=k;if(t)s.farT+=k}
+  let s={in:0,over:0,inT:0,overT:0,far:0,farT:0,inM:0,overM:0,farM:0,who:{}};
+  D.blocks.forEach(b=>{ if(rec&&b.a!==F[j])return; const d=b.d[j],t=b.o[j][1]<=0.5,m=isMid(b.o[j][1]),k=b.k;
+    if(d>0.85&&d<=1){s.in+=k;if(t)s.inT+=k;if(m)s.inM+=k}else if(d>1&&d<=1.15){s.over+=k;if(t)s.overT+=k;if(m)s.overM+=k}else if(d>1.15){s.far+=k;if(t)s.farT+=k;if(m)s.farM+=k}
     if(t&&d>0.85&&d<=1.15){const o=b.o[j][0];s.who[o]=(s.who[o]||0)+k}});
   return s;
 }
 function summary(){
   const el=document.getElementById('sum');
-  if(all){el.innerHTML=`<p class="note">All five lines at once. Teal dots sit in at least one school's 0.85–1.15 mi band and have a different open school within ½ mi. Pick one school to count its kids.</p>`;return}
+  if(all){el.innerHTML=`<p class="note">All five lines at once. Teal dots sit in at least one school's 0.85–1.15 mi band and have a different open school within ½ mi${showMid.checked?'; purple dots have one ½–1 mi away':''}. Pick one school to count its kids.</p>`;return}
   const s=stats(cur,onlyRec.checked);
   const who=Object.entries(s.who).sort((a,b)=>b[1]-a[1]).filter(e=>e[1]>=0.5).map(([n,k])=>`${esc(nm(n))} ${fmt(k)}`).join(', ');
-  el.innerHTML=`<div class="big">${fmt(s.inT+s.overT)}</div><div>of the <b>${fmt(s.in+s.over)}</b> kids within 0.15 mi of ${esc(nm(F[cur]))}'s one-mile line have another open school within ½ mi${who?` (${who})`:''}.</div>
+  el.innerHTML=`<div class="big">${fmt(s.inT+s.overT)}</div><div>of the <b>${fmt(s.in+s.over)}</b> kids within 0.15 mi of ${esc(nm(F[cur]))}'s one-mile line have another open school within ½ mi${who?` (${who})`:''}.${showMid.checked?` Another <b class="mid">${fmt(s.inM+s.overM)}</b> have their nearest other school ½–1 mi away.`:''}</div>
   <p class="note" style="margin:8px 0 0">Just past the line: ${fmt(s.over)} kids, ${fmt(s.overT)} with a school within ½ mi.${onlyRec.checked?` Farther than 1.15 mi: ${fmt(s.far)} kids sent here, ${fmt(s.farT)} with a school within ½ mi. Counts only kids the recommendation sends here.`:''}</p>`;
 }
 function table(){
-  const rec=onlyRec.checked;
-  const h=`<thead><tr><th>School</th><th>0.85–1 mi</th><th>with a school ≤½ mi</th><th>1–1.15 mi</th><th>with a school ≤½ mi</th>${rec?'<th>over 1.15 mi</th><th>with a school ≤½ mi</th>':''}</tr></thead>`;
-  const rows=F.map((f,j)=>{const s=stats(j,rec);return `<tr class="${!all&&j===cur?'on':''}"><td>${esc(nm(f))}</td><td>${fmt(s.in)}</td><td class="t">${fmt(s.inT)}</td><td>${fmt(s.over)}</td><td class="t">${fmt(s.overT)}</td>${rec?`<td>${fmt(s.far)}</td><td class="t">${fmt(s.farT)}</td>`:''}</tr>`}).join('');
+  const rec=onlyRec.checked, M=showMid.checked, W=M?'with a school ≤½ mi · <span class="mid">½–1 mi</span>':'with a school ≤½ mi', c=(t,m)=>`<td class="t">${fmt(t)}${M?` · <span class="mid">${fmt(m)}</span>`:''}</td>`;
+  const h=`<thead><tr><th>School</th><th>0.85–1 mi</th><th>${W}</th><th>1–1.15 mi</th><th>${W}</th>${rec?`<th>over 1.15 mi</th><th>${W}</th>`:''}</tr></thead>`;
+  const rows=F.map((f,j)=>{const s=stats(j,rec);return `<tr class="${!all&&j===cur?'on':''}"><td>${esc(nm(f))}</td><td>${fmt(s.in)}</td>${c(s.inT,s.inM)}<td>${fmt(s.over)}</td>${c(s.overT,s.overM)}${rec?`<td>${fmt(s.far)}</td>${c(s.farT,s.farM)}`:''}</tr>`}).join('');
   document.getElementById('tbl').innerHTML=h+'<tbody>'+rows+'</tbody>';
 }
 function tip(i){
   const b=D.blocks[i], el=document.getElementById('tip');
-  const rows=F.map((f,j)=>`<tr${!all&&j===cur?' class="on"':''}><td>${esc(nm(f))}</td><td>${b.d[j].toFixed(2)} mi</td><td>${b.o[j][1]<=0.5?`<span style="color:var(--m-teal);font-weight:700">${esc(nm(b.o[j][0]))} ${b.o[j][1].toFixed(2)}</span>`:esc(nm(b.o[j][0]))+' '+b.o[j][1].toFixed(2)}</td></tr>`).join('');
+  const rows=F.map((f,j)=>`<tr${!all&&j===cur?' class="on"':''}><td>${esc(nm(f))}</td><td>${b.d[j].toFixed(2)} mi</td><td>${b.o[j][1]<=0.5?`<span style="color:var(--m-teal);font-weight:700">${esc(nm(b.o[j][0]))} ${b.o[j][1].toFixed(2)}</span>`:(showMid.checked&&isMid(b.o[j][1])?`<span class="mid">${esc(nm(b.o[j][0]))} ${b.o[j][1].toFixed(2)}</span>`:esc(nm(b.o[j][0]))+' '+b.o[j][1].toFixed(2))}</td></tr>`).join('');
   el.innerHTML=`<b>${b.k.toFixed(1)} K-5 kids</b> · today ${esc(nm(b.sq))} · rec sends to ${esc(nm(b.a))}<table><thead><tr><th>Walk to</th><th></th><th>nearest other open</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 svg.addEventListener('pointerover',e=>{const t=e.target.closest('.blk');if(t)tip(+t.dataset.i)});
@@ -187,7 +194,7 @@ svg.addEventListener('click',e=>{const t=e.target.closest('.blk');if(t)tip(+t.da
 pick.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const h=b.dataset.i==='all'?'all-five':SLUG[+b.dataset.i];if(location.hash==='#'+h){fromHash()}else{location.hash=h}});
 function fromHash(){const h=location.hash.slice(1);if(h==='all-five')all=true;else if(SLUG.includes(h)){all=false;cur=SLUG.indexOf(h)}draw()}
 addEventListener('hashchange',fromHash);
-onlyRec.addEventListener('change',draw);showAll.addEventListener('change',draw);
+onlyRec.addEventListener('change',draw);showAll.addEventListener('change',draw);showMid.addEventListener('change',draw);
 fromHash();
 }
 </script>
