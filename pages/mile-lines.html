@@ -195,11 +195,18 @@ const CL='a different school within ½ mi that’s closer than their assigned sc
 function summary(){
   const el=document.getElementById('sum'), N=showNear.checked, M=showMid.checked;
   if(all){el.innerHTML=`<p class="note">All five lines at once. Solid dots are within 0.15 mi of at least one line.${N?` Filled dots have ${CL}; the color is that school.`:''}${M?` Rings have one ½–1 mi away.`:''} Pick one school to count its kids.</p>`;return}
-  const s=stats(cur,onlyRec.checked), tot=s.in+s.over;
-  const who=Object.entries(s.who).sort((a,b)=>b[1]-a[1]).filter(e=>e[1]>=0.5).map(([n,k])=>`<b style="color:${sc(n)}">${esc(nm(n))}</b> ${fmt(k)}`).join(', ');
-  const head=N?`<div class="big">${fmt(s.inT+s.overT)}</div><div>of the <b>${fmt(tot)}</b> kids within 0.15 mi of ${esc(nm(F[cur]))}'s one-mile line have ${CL}${who?` (${who})`:''}.${M?` Another <b class="mid">${fmt(s.inM+s.overM)}</b> have one ½–1 mi away.`:''}</div>`
-    :M?`<div class="big">${fmt(s.inM+s.overM)}</div><div>of the <b>${fmt(tot)}</b> kids within 0.15 mi of ${esc(nm(F[cur]))}'s one-mile line have a different, closer school ½–1 mi away.</div>`
-    :`<div class="big" style="color:var(--m-ink)">${fmt(tot)}</div><div>kids within 0.15 mi of ${esc(nm(F[cur]))}'s one-mile line.</div>`;
+  const s=stats(cur,onlyRec.checked), rec=onlyRec.checked, me=esc(nm(F[cur]));
+  // big number: kids selected on the map (rec ON: everyone the rec sends here; OFF: everyone within 1.15 mi walk) who have a different,
+  // shorter-walk school within 1/2 mi, plus (rings on) within 1/2-1 mi, so the number grows when rings are on
+  let pool=0,nT=0,nM=0;const who={};
+  D.blocks.forEach(b=>{ if(rec?b.a!==F[cur]:b.d[cur]>1.15)return; pool+=b.k;
+    const t=N&&near(b,cur), m=M&&mid(b,cur); if(t)nT+=b.k; if(m)nM+=b.k; if(t||m){const o=b.o[cur][0];who[o]=(who[o]||0)+b.k}});
+  const whoTxt=Object.entries(who).sort((a,b)=>b[1]-a[1]).filter(e=>e[1]>=0.5).map(([n,k])=>`<b style="color:${sc(n)}">${esc(nm(n))}</b> ${fmt(k)}`).join(', ');
+  const of=rec?`of the <b>${fmt(pool)}</b> kids the recommendation sends to ${me}`:`of the <b>${fmt(pool)}</b> kids within a 1.15-mile walk of ${me}`;
+  const reach=N&&M?'within 1 mile of':N?'within ½ mile of':'½ to 1 mile from';
+  const split=N&&M?` ${fmt(nT)} within ½ mi, ${fmt(nM)} at ½–1 mi.`:'';
+  const head=N||M?`<div class="big">${fmt(nT+nM)}</div><div>${of} live ${reach} a different school that's a shorter walk than ${rec?me:'their assigned school'}${whoTxt?` (${whoTxt})`:''}.${split}</div>`
+    :`<div class="big" style="color:var(--m-ink)">${fmt(pool)}</div><div>kids ${rec?`the recommendation sends to ${me}`:`within a 1.15-mile walk of ${me}`}.</div>`;
   const pp=(o,t,m,x='')=>`${fmt(o)} kids${x}${N?`, ${fmt(t)} with a closer school within ½ mi`:''}${M?`, ${fmt(m)} with one ½–1 mi`:''}`;
   el.innerHTML=head+`<p class="note" style="margin:8px 0 0">Just past the line: ${pp(s.over,s.overT,s.overM)}.${onlyRec.checked?` Farther than 1.15 mi: ${pp(s.far,s.farT,s.farM,' sent here')}. Counts only kids the recommendation sends here.`:''}</p>`;
 }
